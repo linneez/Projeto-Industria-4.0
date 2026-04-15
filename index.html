@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoramento Preditivo — Indústria 4.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;900&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        rosa: { 50:'#FFF0F3', 100:'#FFE0E6', 200:'#FFC2D1', 300:'#FFB3C6', 400:'#FF8FAB', 500:'#FF69A0', 600:'#E8507A', 700:'#C73A62', 800:'#A02550', 900:'#7A1A3C' },
+                        azul: { 50:'#EBF5FF', 100:'#D6EBFF', 200:'#ADD6FF', 300:'#89CFF0', 400:'#6BB8E8', 500:'#4AA3DF', 600:'#3A8CC7', 700:'#2D6FA3', 800:'#205580', 900:'#153D5C' },
+                        bebe: { rosa:'#FFB6C1', azul:'#A7D8F0' }
+                    },
+                    fontFamily: { display:['Outfit','sans-serif'], mono:['Space Grotesk','monospace'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --rosa-claro: #FFB6C1;
+            --rosa-medio: #FF8FAB;
+            --rosa-forte: #FF69A0;
+            --azul-claro: #A7D8F0;
+            --azul-medio: #89CFF0;
+            --azul-forte: #4AA3DF;
+            --fundo: #0D1117;
+            --card: rgba(255,255,255,0.04);
+            --card-border: rgba(255,182,193,0.15);
+            --texto: #E8EDF3;
+            --texto-muted: #8B95A5;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--fundo);
+            color: var(--texto);
+            overflow-x: hidden;
+        }
+
+        /* Fundo atmosférico */
+        .bg-atmosphere {
+            position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            background:
+                radial-gradient(ellipse 600px 400px at 15% 20%, rgba(255,182,193,0.08) 0%, transparent 70%),
+                radial-gradient(ellipse 500px 500px at 85% 70%, rgba(167,216,240,0.07) 0%, transparent 70%),
+                radial-gradient(ellipse 300px 300px at 50% 50%, rgba(255,143,171,0.04) 0%, transparent 70%);
+        }
+
+        /* Grid de fundo sutil */
+        .bg-grid {
+            position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            background-image:
+                linear-gradient(rgba(255,182,193,0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(167,216,240,0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            backdrop-filter: blur(12px);
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            border-color: rgba(255,182,193,0.3);
+            box-shadow: 0 0 30px rgba(255,182,193,0.06);
+        }
+
+        /* Indicador de status pulsante */
+        .pulse-dot {
+            width: 10px; height: 10px; border-radius: 50%;
+            animation: pulse-ring 2s ease-in-out infinite;
+        }
+        .pulse-dot.normal { background: #4ADE80; box-shadow: 0 0 8px #4ADE80; }
+        .pulse-dot.alerta { background: #FBBF24; box-shadow: 0 0 8px #FBBF24; animation-duration: 1s; }
+        .pulse-dot.critico { background: #EF4444; box-shadow: 0 0 12px #EF4444; animation-duration: 0.5s; }
+
+        @keyframes pulse-ring {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.5); opacity: 0.5; }
+        }
+
+        /* Barra de vibração animada */
+        .vibration-bar {
+            height: 100%;
+            border-radius: 6px;
+            transition: height 0.4s ease, background 0.4s ease;
+        }
+
+        /* Alerta toast */
+        .toast-alert {
+            position: fixed; top: 20px; right: 20px; z-index: 1000;
+            padding: 16px 24px;
+            border-radius: 12px;
+            font-weight: 600;
+            transform: translateX(120%);
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            max-width: 380px;
+        }
+        .toast-alert.show { transform: translateX(0); }
+        .toast-alert.alerta-toast {
+            background: linear-gradient(135deg, #92400E, #B45309);
+            border: 1px solid #FBBF24;
+            color: #FEF3C7;
+        }
+        .toast-alert.critico-toast {
+            background: linear-gradient(135deg, #7F1D1D, #991B1B);
+            border: 1px solid #EF4444;
+            color: #FEE2E2;
+        }
+        .toast-alert.normal-toast {
+            background: linear-gradient(135deg, #14532D, #166534);
+            border: 1px solid #4ADE80;
+            color: #DCFCE7;
+        }
+
+        /* Step indicator */
+        .step-item {
+            position: relative;
+            padding-left: 48px;
+            opacity: 0.4;
+            transition: all 0.5s ease;
+        }
+        .step-item.active { opacity: 1; }
+        .step-item.completed { opacity: 0.7; }
+        .step-item::before {
+            content: '';
+            position: absolute; left: 16px; top: 28px;
+            width: 2px; height: calc(100% - 8px);
+            background: rgba(255,255,255,0.08);
+        }
+        .step-item:last-child::before { display: none; }
+        .step-num {
+            position: absolute; left: 4px; top: 4px;
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: 700;
+            border: 2px solid rgba(255,255,255,0.15);
+            color: var(--texto-muted);
+            transition: all 0.4s ease;
+        }
+        .step-item.active .step-num {
+            border-color: var(--rosa-forte);
+            color: #fff;
+            background: var(--rosa-forte);
+            box-shadow: 0 0 16px rgba(255,105,160,0.5);
+        }
+        .step-item.completed .step-num {
+            border-color: #4ADE80;
+            color: #fff;
+            background: #4ADE80;
+        }
+
+        /* Gauge circular */
+        .gauge-container {
+            position: relative;
+            width: 200px; height: 200px;
+        }
+        .gauge-bg { fill: none; stroke: rgba(255,255,255,0.06); stroke-width: 12; }
+        .gauge-fill {
+            fill: none; stroke-width: 12; stroke-linecap: round;
+            transition: stroke-dashoffset 0.6s ease, stroke 0.4s ease;
+            filter: drop-shadow(0 0 6px rgba(255,182,193,0.3));
+        }
+        .gauge-value {
+            position: absolute; inset: 0;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+        }
+
+        /* Partículas flutuantes */
+        .floating-particle {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: float-up linear infinite;
+        }
+        @keyframes float-up {
+            0% { transform: translateY(0) scale(1); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(-120px) scale(0.3); opacity: 0; }
+        }
+
+        /* Botão principal */
+        .btn-primary {
+            background: linear-gradient(135deg, var(--rosa-forte), var(--azul-forte));
+            color: #fff;
+            font-weight: 700;
+            padding: 14px 32px;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            font-family: 'Outfit', sans-serif;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(255,105,160,0.3);
+        }
+        .btn-primary:active { transform: translateY(0); }
+        .btn-primary:disabled {
+            opacity: 0.5; cursor: not-allowed;
+            transform: none !important;
+            box-shadow: none !important;
+        }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.06);
+            color: var(--texto);
+            font-weight: 600;
+            padding: 12px 24px;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.1);
+            cursor: pointer;
+            font-size: 14px;
+            font-family: 'Outfit', sans-serif;
+            transition: all 0.3s ease;
+        }
+        .btn-secondary:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: rgba(255,182,193,0.3);
+        }
+
+        /* Tabela de custos */
+        .cost-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+        .cost-row:last-child { border-bottom: none; }
+
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,182,193,0.2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,182,193,0.4); }
+
+        /* Animação de entrada */
+        .fade-in {
+            animation: fadeIn 0.6s ease forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Efeito máquina vibrando */
+        @keyframes machine-shake {
+            0%, 100% { transform: translateX(0); }
+            10% { transform: translateX(-1px) rotate(-0.3deg); }
+            30% { transform: translateX(1px) rotate(0.3deg); }
+            50% { transform: translateX(-1px); }
+            70% { transform: translateX(1px) rotate(-0.2deg); }
+            90% { transform: translateX(-0.5px); }
+        }
+        .shaking {
+            animation: machine-shake 0.15s linear infinite;
+        }
+        .shaking-hard {
+            animation: machine-shake 0.08s linear infinite;
+        }
+
+        /* Log de eventos */
+        .log-entry {
+            padding: 6px 10px;
+            border-left: 3px solid transparent;
+            font-size: 12px;
+            font-family: 'Space Grotesk', monospace;
+            animation: fadeIn 0.3s ease;
+        }
+        .log-entry.log-normal { border-left-color: #4ADE80; color: #86EFAC; }
+        .log-entry.log-alerta { border-left-color: #FBBF24; color: #FDE68A; }
+        .log-entry.log-critico { border-left-color: #EF4444; color: #FCA5A5; }
+        .log-entry.log-info { border-left-color: var(--azul-medio); color: var(--azul-claro); }
+
+        /* Barra de progresso do step */
+        .step-progress {
+            height: 3px;
+            border-radius: 2px;
+            background: rgba(255,255,255,0.06);
+            overflow: hidden;
+        }
+        .step-progress-fill {
+            height: 100%;
+            border-radius: 2px;
+            background: linear-gradient(90deg, var(--rosa-forte), var(--azul-forte));
+            transition: width 0.5s ease;
+        }
+
+        /* Comparação visual */
+        .cost-bar-sempred {
+            background: linear-gradient(90deg, #EF4444, #F97316);
+        }
+        .cost-barpred {
+            background: linear-gradient(90deg, #4ADE80, #22D3EE);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+    <!-- Fundo atmosférico -->
+    <div class="bg-atmosphere"></div>
+    <div class="bg-grid"></div>
+
+    <!-- Toast de alertas -->
+    <div id="toastAlert" class="toast-alert" role="alert" aria-live="assertive">
+        <div class="flex items-center gap-3">
+            <i id="toastIcon" class="fa-solid fa-triangle-exclamation text-lg"></i>
+            <div>
+                <div id="toastTitle" class="text-sm"></div>
+                <div id="toastMsg" class="text-xs opacity-80 mt-0.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Conteúdo principal -->
+    <div class="relative z-10">
+
+        <!-- Header -->
+        <header class="border-b border-white/5 backdrop-blur-md bg-black/20">
+            <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rosa-400 to-azul-300 flex items-center justify-center">
+                        <i class="fa-solid fa-wave-square text-white text-sm"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-display font-900 text-lg tracking-tight">Monitoramento Preditivo</h1>
+                        <p class="text-xs text-white/40 font-mono">Industria 4.0 — Sensores de Vibracao</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div id="statusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10">
+                        <div id="statusDot" class="pulse-dot normal"></div>
+                        <span id="statusText" class="text-xs font-semibold text-white/60">OFFLINE</span>
+                    </div>
+                    <div class="text-xs text-white/30 font-mono" id="clockDisplay">00:00:00</div>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto px-6 py-8">
+
+            <!-- Missão / Contexto -->
+            <section class="mb-8 fade-in">
+                <div class="card p-6 border-l-4 border-l-rosa-400" style="border-left-color: var(--rosa-forte);">
+                    <div class="flex items-start gap-4">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-rosa-500/20 to-azul-300/20 flex items-center justify-center flex-shrink-0">
+                            <i class="fa-solid fa-crosshairs text-rosa-300 text-lg"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-display font-700 text-base mb-1" style="color: var(--rosa-claro);">Missao: Industria 4.0</h2>
+                            <p class="text-sm text-white/50 mb-3">Cenario: <span class="text-white/70 font-semibold">Sensores de vibracao instalados em maquinas industriais</span></p>
+                            <p class="text-sm text-white/40 leading-relaxed">Simule o fluxo completo de dados IoT: coleta em tempo real, deteccao de anomalias, alerta automatico de manutencao e comparacao de custos entre parada inesperada e manutencao preventiva.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Grid principal -->
+            <div class="grid grid-cols-12 gap-6">
+
+                <!-- Coluna esquerda: Steps + Controles -->
+                <div class="col-span-12 lg:col-span-3 space-y-6">
+
+                    <!-- Etapas da simulação -->
+                    <div class="card p-5">
+                        <h3 class="font-display font-700 text-sm text-white/50 uppercase tracking-wider mb-5">Passo a Passo</h3>
+                        <div class="space-y-5">
+                            <div class="step-item active" id="step1">
+                                <div class="step-num">1</div>
+                                <div class="text-sm font-semibold">Coletar Stream IoT</div>
+                                <div class="text-xs text-white/30 mt-1">Dados dos sensores em tempo real</div>
+                                <div class="step-progress mt-2"><div class="step-progress-fill" id="progress1" style="width:0%"></div></div>
+                            </div>
+                            <div class="step-item" id="step2">
+                                <div class="step-num">2</div>
+                                <div class="text-sm font-semibold">Deteccao de Anomalia</div>
+                                <div class="text-xs text-white/30 mt-1">Analise de vibracao fora do padrao</div>
+                                <div class="step-progress mt-2"><div class="step-progress-fill" id="progress2" style="width:0%"></div></div>
+                            </div>
+                            <div class="step-item" id="step3">
+                                <div class="step-num">3</div>
+                                <div class="text-sm font-semibold">Alerta Manutencao</div>
+                                <div class="text-xs text-white/30 mt-1">Notificacao automatica para equipe</div>
+                                <div class="step-progress mt-2"><div class="step-progress-fill" id="progress3" style="width:0%"></div></div>
+                            </div>
+                            <div class="step-item" id="step4">
+                                <div class="step-num">4</div>
+                                <div class="text-sm font-semibold">Custo: Parada vs Manutencao</div>
+                                <div class="text-xs text-white/30 mt-1">Comparativo financeiro</div>
+                                <div class="step-progress mt-2"><div class="step-progress-fill" id="progress4" style="width:0%"></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Controles -->
+                    <div class="card p-5 space-y-3">
+                        <h3 class="font-display font-700 text-sm text-white/50 uppercase tracking-wider mb-4">Controles</h3>
+                        <button class="btn-primary w-full" id="btnIniciar" onclick="iniciarSimulacao()">
+                            <i class="fa-solid fa-play mr-2"></i>Iniciar Simulacao
+                        </button>
+                        <button class="btn-secondary w-full" id="btnReset" onclick="resetarSimulacao()" disabled>
+                            <i class="fa-solid fa-rotate-left mr-2"></i>Resetar
+                        </button>
+                        <div class="mt-4 pt-4 border-t border-white/5">
+                            <label class="text-xs text-white/40 block mb-2">Velocidade da simulacao</label>
+                            <input type="range" id="speedSlider" min="1" max="5" value="2" class="w-full accent-pink-400"
+                                oninput="velocidadeSimulacao = parseInt(this.value); document.getElementById('speedLabel').textContent = this.value + 'x'">
+                            <div class="flex justify-between text-xs text-white/30 mt-1">
+                                <span>1x</span>
+                                <span id="speedLabel" class="text-rosa-300 font-semibold">2x</span>
+                                <span>5x</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Coluna central: Dashboard principal -->
+                <div class="col-span-12 lg:col-span-6 space-y-6">
+
+                    <!-- Gauge + Dados em tempo real -->
+                    <div class="card p-6">
+                        <div class="flex items-center justify-between mb-5">
+                            <h3 class="font-display font-700 text-sm text-white/50 uppercase tracking-wider">Painel de Sensores</h3>
+                            <span class="text-xs font-mono text-white/30" id="sensorId">SENSOR-VIB-001</span>
+                        </div>
+                        <div class="flex flex-col md:flex-row items-center gap-8">
+                            <!-- Gauge -->
+                            <div class="gauge-container flex-shrink-0" id="gaugeWrapper">
+                                <svg viewBox="0 0 200 200" width="200" height="200">
+                                    <circle cx="100" cy="100" r="85" class="gauge-bg"
+                                        stroke-dasharray="400" stroke-dashoffset="0"
+                                        transform="rotate(135 100 100)" />
+                                    <circle cx="100" cy="100" r="85" class="gauge-fill" id="gaugeFill"
+                                        stroke="var(--rosa-forte)"
+                                        stroke-dasharray="400" stroke-dashoffset="400"
+                                        transform="rotate(135 100 100)" />
+                                </svg>
+                                <div class="gauge-value">
+                                    <span class="font-mono font-700 text-3xl" id="gaugeValue" style="color: var(--rosa-claro);">0.0</span>
+                                    <span class="text-xs text-white/40 mt-1">Hz</span>
+                                </div>
+                            </div>
+
+                            <!-- Dados dos sensores -->
+                            <div class="flex-1 w-full space-y-4">
+                                <div class="flex items-center justify-between p-3 rounded-xl bg-white/3 border border-white/5" id="machineCard">
+                                    <div class="flex items-center gap-3">
+                                        <i class="fa-solid fa-gear text-rosa-300 text-lg" id="machineIcon"></i>
+                                        <div>
+                                            <div class="text-xs text-white/40">Vibracao</div>
+                                            <div class="font-mono font-700 text-lg" id="vibValue">-- Hz</div>
+                                        </div>
+                                    </div>
+                                    <div id="vibBadge" class="px-2 py-1 rounded-lg text-xs font-bold bg-white/5 text-white/30">OFF</div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div class="p-3 rounded-xl bg-white/3 border border-white/5">
+                                        <div class="text-xs text-white/40 mb-1"><i class="fa-solid fa-temperature-half mr-1 text-azul-300"></i>Temperatura</div>
+                                        <div class="font-mono font-700" id="tempValue">-- °C</div>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-white/3 border border-white/5">
+                                        <div class="text-xs text-white/40 mb-1"><i class="fa-solid fa-rotate mr-1 text-rosa-300"></i>RPM</div>
+                                        <div class="font-mono font-700" id="rpmValue">--</div>
+                                    </div>
+                                </div>
+                                <div class="p-3 rounded-xl bg-white/3 border border-white/5">
+                                    <div class="text-xs text-white/40 mb-1"><i class="fa-solid fa-clock mr-1 text-white/30"></i>Horario da Leitura</div>
+                                    <div class="font-mono font-600 text-sm" id="timeValue">--:--:--</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Barras de nível de vibração -->
+                        <div class="mt-6 pt-5 border-t border-white/5">
+                            <div class="flex items-center justify-between text-xs text-white/40 mb-3">
+                                <span>Nivel de Vibracao</span>
+                                <span id="vibLevelText">Aguardando dados...</span>
+                            </div>
+                            <div class="flex items-end gap-2 h-16">
+                                <div class="flex-1 bg-white/5 rounded-lg overflow-hidden flex items-end">
+                                    <div class="vibration-bar w-full" id="barVib" style="height:0%; background: var(--rosa-forte);"></div>
+                                </div>
+                                <div class="flex-1 bg-white/5 rounded-lg overflow-hidden flex items-end">
+                                    <div class="vibration-bar w-full" id="barVib2" style="height:0%; background: var(--azul-medio); opacity:0.6;"></div>
+                                </div>
+                                <div class="flex-1 bg-white/5 rounded-lg overflow-hidden flex items-end">
+                                    <div class="vibration-bar w-full" id="barVib3" style="height:0%; background: var(--rosa-claro); opacity:0.4;"></div>
+                                </div>
+                            </div>
+                            <!-- Faixas de referência -->
+                            <div class="flex gap-2 mt-2">
+                                <div class="flex-1 text-center"><div class="h-0.5 rounded bg-green-400/40 mb-1"></div><span class="text-[10px] text-white/25">Normal 10-15</span></div>
+                                <div class="flex-1 text-center"><div class="h-0.5 rounded bg-yellow-400/40 mb-1"></div><span class="text-[10px] text-white/25">Alerta &gt;20</span></div>
+                                <div class="flex-1 text-center"><div class="h-0.5 rounded bg-red-400/40 mb-1"></div><span class="text-[10px] text-white/25">Critico &gt;30</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Gráfico de linha -->
+                    <div class="card p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="font-display font-700 text-sm text-white/50 uppercase tracking-wider">Historico de Vibracao</h3>
+                            <div class="flex items-center gap-3 text-[10px] text-white/30">
+                                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-400 inline-block"></span>Normal</span>
+                                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-yellow-400 inline-block"></span>Alerta</span>
+                                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-400 inline-block"></span>Critico</span>
+                            </div>
+                        </div>
+                        <div style="height: 220px;">
+                            <canvas id="vibChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Coluna direita: Log + Tecnologias -->
+                <div class="col-span-12 lg:col-span-3 space-y-6">
+
+                    <!-- Log de eventos -->
+                    <div class="card p-5">
+                        <h3 class="font-display font-700 text-sm text-white/50 uppercase tracking-wider mb-4">
+                            <i class="fa-solid fa-terminal mr-2 text-azul-300"></i>Log de Eventos
+                        </h3>
+                        <div class="space-y-1 max-h-64 overflow-y-auto pr-1" id="logContainer">
+                            <div class="log-entry log-info">[SISTEMA] Aguardando inicio da simulacao...</div>
+                        </div>
+                    </div>
+
+                    <!-- Alertas ativos -->
+                    <div class="card p-5">
+                        <h3 class="font-display font-700 text-sm text-white/50 uppercase tracking-wider mb-4">
+                            <i class="fa-solid fa-bell mr-2 text-rosa-300"></i>Alertas Ativos
+                        </h3>
+                        <div id="alertsContainer" class="space-y-2">
+                            <div class="text-xs text-white/20 text-center py-6">Nenhum alerta ativo</div>
+                        </div>
+                    </div>
+
+                    <!-- Tecnologias -->
+                    <div class="card p-5">
+                        <h3 class="font-display font-700 text-sm text-white/50 uppercase tracking-wider mb-4">
+                            <i class="fa-solid fa-microchip mr-2 text-rosa-300"></i>Tecnologias
+                        </h3>
+                        <div class="flex flex-wrap gap-2">
+                            <span class="px-2.5 py-1 rounded-lg bg-rosa-500/10 border border-rosa-400/20 text-[11px] text-rosa-300 font-semibold">IoT</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-azul-400/10 border border-azul-300/20 text-[11px] text-azul-200 font-semibold">Big Data</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-rosa-500/10 border border-rosa-400/20 text-[11px] text-rosa-300 font-semibold">Machine Learning</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-azul-400/10 border border-azul-300/20 text-[11px] text-azul-200 font-semibold">Dashboard BI</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-rosa-500/10 border border-rosa-400/20 text-[11px] text-rosa-300 font-semibold">Cloud Computing</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-azul-400/10 border border-azul-300/20 text-[11px] text-azul-200 font-semibold">Apache Kafka</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-rosa-500/10 border border-rosa-400/20 text-[11px] text-rosa-300 font-semibold">Spark Streaming</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-azul-400/10 border border-azul-300/20 text-[11px] text-azul-200 font-semibold">Azure IoT Hub</span>
+                        </div>
+                    </div>
+
+                    <!-- Créditos -->
+                    <div class="card p-4">
+                        <div class="text-[10px] text-white/20 text-center leading-relaxed">
+                            Trabalho de Big Data — Industria 4.0<br>
+                            Daniel Amaral &amp; Alinne Assis<br>
+                            ADS5NB
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Seção de Comparação de Custos -->
+            <section class="mt-8" id="costSection" style="opacity: 0; transform: translateY(20px); transition: all 0.8s ease;">
+                <div class="card p-8">
+                    <div class="text-center mb-8">
+                        <h2 class="font-display font-900 text-2xl mb-2" style="background: linear-gradient(90deg, var(--rosa-claro), var(--azul-claro)); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Comparacao de Custos</h2>
+                        <p class="text-sm text-white/40">Impacto financeiro: parada inesperada versus manutencao preditiva</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <!-- Sem manutenção preditiva -->
+                        <div class="rounded-2xl p-6 border" style="background: rgba(239,68,68,0.05); border-color: rgba(239,68,68,0.2);">
+                            <div class="flex items-center gap-3 mb-5">
+                                <div class="w-10 h-10 rounded-xl bg-red-500/20 flex items-center justify-center">
+                                    <i class="fa-solid fa-circle-xmark text-red-400"></i>
+                                </div>
+                                <div>
+                                    <div class="font-display font-700 text-red-300">Sem Manutencao Preditiva</div>
+                                    <div class="text-xs text-white/30">Parada inesperada</div>
+                                </div>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="cost-row">
+                                    <span class="text-sm text-white/60"><i class="fa-solid fa-industry mr-2 text-white/30"></i>Parada da producao</span>
+                                    <span class="font-mono font-700 text-red-300">R$ 15.000</span>
+                                </div>
+                                <div class="cost-row">
+                                    <span class="text-sm text-white/60"><i class="fa-solid fa-screwdriver-wrench mr-2 text-white/30"></i>Peca danificada</span>
+                                    <span class="font-mono font-700 text-red-300">R$ 8.000</span>
+                                </div>
+                                <div class="cost-row">
+                                    <span class="text-sm text-white/60"><i class="fa-solid fa-users mr-2 text-white/30"></i>Horas extras da equipe</span>
+                                    <span class="font-mono font-700 text-red-300">R$ 2.000</span>
+                                </div>
+                            </div>
+                            <div class="mt-5 pt-4 border-t border-red-500/20 flex justify-between items-end">
+                                <span class="text-sm font-bold text-white/50">Total</span>
+                                <span class="font-display font-900 text-3xl text-red-400" id="costBad">R$ 0</span>
+                            </div>
+                            <div class="mt-3 h-3 rounded-full overflow-hidden bg-white/5">
+                                <div class="cost-bar-sempred h-full rounded-full transition-all duration-[2s] ease-out" id="costBarBad" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Com manutenção preditiva -->
+                        <div class="rounded-2xl p-6 border" style="background: rgba(74,222,128,0.05); border-color: rgba(74,222,128,0.2);">
+                            <div class="flex items-center gap-3 mb-5">
+                                <div class="w-10 h-10 rounded-xl bg-green-500/20 flex items-center justify-center">
+                                    <i class="fa-solid fa-circle-check text-green-400"></i>
+                                </div>
+                                <div>
+                                    <div class="font-display font-700 text-green-300">Com Manutencao Preditiva</div>
+                                    <div class="text-xs text-white/30">Prevencao via Big Data</div>
+                                </div>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="cost-row">
+                                    <span class="text-sm text-white/60"><i class="fa-solid fa-magnifying-glass mr-2 text-white/30"></i>Inspecao tecnica</span>
+                                    <span class="font-mono font-700 text-green-300">R$ 1.000</span>
+                                </div>
+                                <div class="cost-row">
+                                    <span class="text-sm text-white/60"><i class="fa-solid fa-gears mr-2 text-white/30"></i>Troca preventiva de peca</span>
+                                    <span class="font-mono font-700 text-green-300">R$ 2.000</span>
+                                </div>
+                            </div>
+                            <div class="mt-5 pt-4 border-t border-green-500/20 flex justify-between items-end">
+                                <span class="text-sm font-bold text-white/50">Total</span>
+                                <span class="font-display font-900 text-3xl text-green-400" id="costGood">R$ 0</span>
+                            </div>
+                            <div class="mt-3 h-3 rounded-full overflow-hidden bg-white/5">
+                                <div class="cost-barpred h-full rounded-full transition-all duration-[2s] ease-out" id="costBarGood" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Economia -->
+                    <div class="mt-8 text-center p-6 rounded-2xl" style="background: linear-gradient(135deg, rgba(255,182,193,0.08), rgba(167,216,240,0.08)); border: 1px solid rgba(255,182,193,0.15);">
+                        <div class="text-sm text-white/40 mb-2">Economia gerada pelo monitoramento preditivo</div>
+                        <div class="font-display font-900 text-5xl" id="savingsValue" style="background: linear-gradient(90deg, var(--rosa-claro), var(--azul-claro)); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">R$ 0</div>
+                        <div class="text-xs text-white/30 mt-2">88% de reducao nos custos de manutencao</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Conclusão -->
+            <section class="mt-8 mb-12" id="conclusionSection" style="opacity: 0; transform: translateY(20px); transition: all 0.8s ease;">
+                <div class="card p-6 text-center">
+                    <i class="fa-solid fa-chart-line text-3xl mb-4" style="color: var(--rosa-claro);"></i>
+                    <h3 class="font-display font-700 text-lg mb-3" style="color: var(--azul-claro);">Conclusao</h3>
+                    <p class="text-sm text-white/50 leading-relaxed max-w-2xl mx-auto">
+                        A utilizacao de Big Data e IoT na Industria 4.0 permite o monitoramento em tempo real das maquinas, prevenindo falhas e reduzindo custos. A manutencao preditiva melhora a produtividade, evita paradas inesperadas e contribui para decisoes mais estrategicas dentro do ambiente industrial. A analise de dados em tempo real se torna um grande diferencial competitivo para as empresas modernas.
+                    </p>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script>
+        // ==========================================
+        // Estado global da simulação
+        // ==========================================
+        let simulacaoAtiva = false;
+        let simulacaoInterval = null;
+        let velocidadeSimulacao = 2;
+        let passoAtual = 0; // 0=aguardando, 1=coleta, 2=anomalia, 3=alerta, 4=custos
+        let tickCount = 0;
+        let vibracaoAtual = 0;
+        let temperaturaAtual = 0;
+        let rpmAtual = 0;
+
+        // Dados do gráfico
+        const chartLabels = [];
+        const chartData = [];
+        let vibChart = null;
+
+        // ==========================================
+        // Inicialização do gráfico
+        // ==========================================
+        function initChart() {
+            const ctx = document.getElementById('vibChart').getContext('2d');
+
+            // Gradientes
+            const gradRosa = ctx.createLinearGradient(0, 0, 0, 220);
+            gradRosa.addColorStop(0, 'rgba(255,105,160,0.3)');
+            gradRosa.addColorStop(1, 'rgba(255,105,160,0)');
+
+            vibChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: chartLabels,
+                    datasets: [{
+                        label: 'Vibracao (Hz)',
+                        data: chartData,
+                        borderColor: '#FF69A0',
+                        backgroundColor: gradRosa,
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 300 },
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(13,17,23,0.9)',
+                            borderColor: 'rgba(255,182,193,0.3)',
+                            borderWidth: 1,
+                            titleColor: '#FFB6C1',
+                            bodyColor: '#E8EDF3',
+                            titleFont: { family: 'Outfit', weight: '600' },
+                            bodyFont: { family: 'Space Grotesk' },
+                            padding: 10,
+                            cornerRadius: 8
+                        }
+                    },
+                    scales: {
+                        x: {
+                            display: true,
+                            grid: { color: 'rgba(255,255,255,0.03)' },
+                            ticks: { color: 'rgba(255,255,255,0.2)', font: { size: 10, family: 'Space Grotesk' }, maxTicksLimit: 8 }
+                        },
+                        y: {
+                            display: true,
+                            min: 0, max: 45,
+                            grid: { color: 'rgba(255,255,255,0.03)' },
+                            ticks: { color: 'rgba(255,255,255,0.2)', font: { size: 10, family: 'Space Grotesk' }, stepSize: 10 }
+                        }
+                    }
+                },
+                plugins: [{
+                    // Plugin para desenhar faixas de referência
+                    id: 'referenceBands',
+                    beforeDraw(chart) {
+                        const { ctx: c, chartArea: { top, bottom, left, right }, scales: { y } } = chart;
+                        // Faixa normal (10-15 Hz)
+                        const y15 = y.getPixelForValue(15);
+                        const y10 = y.getPixelForValue(10);
+                        c.save();
+                        c.fillStyle = 'rgba(74,222,128,0.06)';
+                        c.fillRect(left, y15, right - left, y10 - y15);
+
+                        // Faixa alerta (20-30 Hz)
+                        const y20 = y.getPixelForValue(20);
+                        const y30 = y.getPixelForValue(30);
+                        c.fillStyle = 'rgba(251,191,36,0.06)';
+                        c.fillRect(left, y30, right - left, y20 - y30);
+
+                        // Faixa critica (30+ Hz)
+                        c.fillStyle = 'rgba(239,68,68,0.06)';
+                        c.fillRect(left, top, right - left, y30 - top);
+
+                        // Linhas de limite
+                        c.strokeStyle = 'rgba(74,222,128,0.2)';
+                        c.lineWidth = 1;
+                        c.setLineDash([4, 4]);
+                        [15, 20, 30].forEach(val => {
+                            const yVal = y.getPixelForValue(val);
+                            c.strokeStyle = val <= 15 ? 'rgba(74,222,128,0.2)' : val <= 20 ? 'rgba(251,191,36,0.2)' : 'rgba(239,68,68,0.2)';
+                            c.beginPath();
+                            c.moveTo(left, yVal);
+                            c.lineTo(right, yVal);
+                            c.stroke();
+                        });
+                        c.restore();
+                    }
+                }]
+            });
+        }
+
+        // ==========================================
+        // Relógio
+        // ==========================================
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clockDisplay').textContent =
+                now.toLocaleTimeString('pt-BR', { hour12: false });
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // ==========================================
+        // Funções auxiliares
+        // ==========================================
+        function getTimestamp() {
+            return new Date().toLocaleTimeString('pt-BR', { hour12: false });
+        }
+
+        function addLog(text, type = 'info') {
+            const container = document.getElementById('logContainer');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            entry.textContent = `[${getTimestamp()}] ${text}`;
+            container.prepend(entry);
+            // Limitar a 30 entradas
+            while (container.children.length > 30) {
+                container.removeChild(container.lastChild);
+            }
+        }
+
+        function setStep(n) {
+            passoAtual = n;
+            for (let i = 1; i <= 4; i++) {
+                const el = document.getElementById('step' + i);
+                el.classList.remove('active', 'completed');
+                if (i < n) el.classList.add('completed');
+                else if (i === n) el.classList.add('active');
+            }
+        }
+
+        function setProgress(n, pct) {
+            const el = document.getElementById('progress' + n);
+            if (el) el.style.width = Math.min(100, pct) + '%';
+        }
+
+        function showToast(title, msg, type = 'normal') {
+            const toast = document.getElementById('toastAlert');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastTitle').textContent = title;
+            document.getElementById('toastMsg').textContent = msg;
+
+            toast.className = 'toast-alert';
+            if (type === 'critico') {
+                toast.classList.add('critico-toast');
+                icon.className = 'fa-solid fa-skull-crossbones text-lg';
+            } else if (type === 'alerta') {
+                toast.classList.add('alerta-toast');
+                icon.className = 'fa-solid fa-triangle-exclamation text-lg';
+            } else {
+                toast.classList.add('normal-toast');
+                icon.className = 'fa-solid fa-circle-check text-lg';
+            }
+
+            // Forçar reflow para reiniciar animação
+            void toast.offsetWidth;
+            toast.classList.add('show');
+
+            setTimeout(() => toast.classList.remove('show'), 4000);
+        }
+
+        function addAlertCard(title, desc, severity, icon) {
+            const container = document.getElementById('alertsContainer');
+            // Limpar placeholder
+            if (container.querySelector('.text-center')) {
+                container.innerHTML = '';
+            }
+
+            const colors = {
+                alerta: { bg: 'rgba(251,191,36,0.1)', border: 'rgba(251,191,36,0.3)', text: '#FDE68A', icon: '#FBBF24' },
+                critico: { bg: 'rgba(239,68,68,0.1)', border: 'rgba(239,68,68,0.3)', text: '#FCA5A5', icon: '#EF4444' },
+                resolvido: { bg: 'rgba(74,222,128,0.1)', border: 'rgba(74,222,128,0.3)', text: '#86EFAC', icon: '#4ADE80' }
+            };
+            const c = colors[severity] || colors.alerta;
+
+            const card = document.createElement('div');
+            card.className = 'p-3 rounded-xl fade-in';
+            card.style.cssText = `background:${c.bg}; border:1px solid ${c.border};`;
+            card.innerHTML = `
+                <div class="flex items-center gap-2 mb-1">
+                    <i class="${icon}" style="color:${c.icon}; font-size:12px;"></i>
+                    <span class="text-xs font-bold" style="color:${c.text};">${title}</span>
+                </div>
+                <div class="text-[11px] text-white/40">${desc}</div>
+            `;
+            container.prepend(card);
+        }
+
+        function getStatus(vib) {
+            if (vib <= 15) return 'normal';
+            if (vib <= 20) return 'normal'; // entre 15 e 20, ainda ok mas próximo
+            if (vib <= 30) return 'alerta';
+            return 'critico';
+        }
+
+        function updateStatusBadge(status) {
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            dot.className = 'pulse-dot ' + status;
+            const labels = { normal: 'OPERANDO NORMAL', alerta: 'ALERTA DETECTADO', critico: 'CRITICO!' };
+            text.textContent = labels[status] || 'OFFLINE';
+            const textColors = { normal: 'text-green-400', alerta: 'text-yellow-400', critico: 'text-red-400' };
+            text.className = 'text-xs font-semibold ' + (textColors[status] || 'text-white/60');
+        }
+
+        function updateGauge(vib) {
+            // Arco de 270 graus (3/4 do círculo)
+            const maxHz = 40;
+            const fraction = Math.min(vib / maxHz, 1);
+            const arcLength = 400; // perímetro do arco
+            const offset = arcLength - (fraction * arcLength);
+            const fill = document.getElementById('gaugeFill');
+            fill.style.strokeDashoffset = offset;
+
+            // Cor baseada no status
+            const status = getStatus(vib);
+            const colors = { normal: '#4ADE80', alerta: '#FBBF24', critico: '#EF4444' };
+            fill.style.stroke = colors[status] || '#FF69A0';
+            fill.style.filter = `drop-shadow(0 0 8px ${colors[status]}44)`;
+
+            document.getElementById('gaugeValue').textContent = vib.toFixed(1);
+            document.getElementById('gaugeValue').style.color = colors[status];
+        }
+
+        function updateVibBars(vib) {
+            const maxHz = 40;
+            const pct = Math.min((vib / maxHz) * 100, 100);
+            const status = getStatus(vib);
+            const colors = { normal: '#4ADE80', alerta: '#FBBF24', critico: '#EF4444' };
+
+            document.getElementById('barVib').style.height = pct + '%';
+            document.getElementById('barVib').style.background = colors[status];
+            document.getElementById('barVib2').style.height = Math.max(0, pct * 0.7) + '%';
+            document.getElementById('barVib3').style.height = Math.max(0, pct * 0.4) + '%';
+
+            const labels = { normal: 'Normal (10-15 Hz)', alerta: 'Alerta (>20 Hz)', critico: 'CRITICO (>30 Hz)' };
+            document.getElementById('vibLevelText').textContent = labels[status] || 'Aguardando...';
+            document.getElementById('vibLevelText').style.color = colors[status];
+        }
+
+        function updateVibBadge(vib) {
+            const badge = document.getElementById('vibBadge');
+            const status = getStatus(vib);
+            const configs = {
+                normal: { text: 'NORMAL', bg: 'rgba(74,222,128,0.15)', color: '#4ADE80' },
+                alerta: { text: 'ALERTA', bg: 'rgba(251,191,36,0.15)', color: '#FBBF24' },
+                critico: { text: 'CRITICO', bg: 'rgba(239,68,68,0.15)', color: '#EF4444' }
+            };
+            const c = configs[status];
+            badge.textContent = c.text;
+            badge.style.background = c.bg;
+            badge.style.color = c.color;
+        }
+
+        function updateMachineShake(vib) {
+            const card = document.getElementById('machineCard');
+            card.classList.remove('shaking', 'shaking-hard');
+            if (vib > 30) card.classList.add('shaking-hard');
+            else if (vib > 20) card.classList.add('shaking');
+        }
+
+        function updateChart(vib) {
+            const time = getTimestamp();
+            chartLabels.push(time);
+            chartData.push(vib);
+
+            // Manter no máximo 30 pontos visíveis
+            if (chartLabels.length > 30) {
+                chartLabels.shift();
+                chartData.shift();
+            }
+
+            // Cor da linha
+            const status = getStatus(vib);
+            const colors = { normal: '#4ADE80', alerta: '#FBBF24', critico: '#EF4444' };
+            vibChart.data.datasets[0].borderColor = colors[status];
+
+            const ctx = document.getElementById('vibChart').getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, 220);
+            const baseColor = colors[status];
+            grad.addColorStop(0, baseColor + '44');
+            grad.addColorStop(1, baseColor + '00');
+            vibChart.data.datasets[0].backgroundColor = grad;
+
+            vibChart.update('none');
+        }
+
+        // ==========================================
+        // Simulação principal
+        // ==========================================
+        function iniciarSimulacao() {
+            if (simulacaoAtiva) return;
+            simulacaoAtiva = true;
+            tickCount = 0;
+
+            document.getElementById('btnIniciar').disabled = true;
+            document.getElementById('btnReset').disabled = false;
+
+            addLog('Simulacao iniciada', 'info');
+            addLog('Conectando ao sensor VIB-001...', 'info');
+            showToast('Simulacao Iniciada', 'Coletando dados do sensor de vibracao', 'normal');
+
+            setStep(1);
+            updateStatusBadge('normal');
+
+            // Fase 1: Coleta normal (ticks 0-14)
+            // Fase 2: Subida para alerta (ticks 15-24)
+            // Fase 3: Subida para crítico (ticks 25-34)
+            // Fase 4: Alerta + Custos (tick 35+)
+
+            simulacaoInterval = setInterval(() => {
+                tickCount++;
+
+                // Calcular vibração com base no tick
+                if (tickCount <= 14) {
+                    // Fase 1: Normal com pequenas variações (10-15 Hz)
+                    vibracaoAtual = 12 + (Math.random() - 0.5) * 3;
+                    vibracaoAtual = Math.max(10, Math.min(15, vibracaoAtual));
+                    setProgress(1, (tickCount / 15) * 100);
+
+                    if (tickCount === 1) {
+                        addLog('Stream IoT conectado — recebendo dados', 'normal');
+                    }
+                    if (tickCount === 8) {
+                        addLog('Dados normais: vibracao estavel em ~12 Hz', 'normal');
+                    }
+
+                } else if (tickCount <= 24) {
+                    // Fase 2: Subida para alerta (15 → ~28 Hz)
+                    if (tickCount === 15) {
+                        setStep(2);
+                        addLog('Anomalia detectada: vibracao subindo acima do padrao', 'alerta');
+                    }
+                    const progress = (tickCount - 14) / 11;
+                    vibracaoAtual = 15 + progress * 13 + (Math.random() - 0.5) * 2;
+                    vibracaoAtual = Math.max(14, Math.min(29, vibracaoAtual));
+                    setProgress(2, progress * 100);
+
+                    const status = getStatus(vibracaoAtual);
+                    if (status === 'alerta' && tickCount === 18) {
+                        addLog('Vibracao acima de 20 Hz — possivel desgaste', 'alerta');
+                        showToast('Alerta de Vibracao', 'Vibracao acima de 20 Hz detectada — possivel desgaste mecanico', 'alerta');
+                        addAlertCard('Vibracao Alta', 'Sensor detectou 20+ Hz. Possivel desgaste de componente.', 'alerta', 'fa-solid fa-triangle-exclamation');
+                    }
+
+                } else if (tickCount <= 34) {
+                    // Fase 3: Subida para crítico (28 → 35 Hz)
+                    if (tickCount === 25) {
+                        addLog('ALERTA CRITICO: vibracao ultrapassando 30 Hz!', 'critico');
+                        showToast('CRITICO — Risco de Quebra', 'Vibracao acima de 30 Hz! Risco iminente de falha mecanica', 'critico');
+                        addAlertCard('Risco de Quebra Iminente', 'Vibracao acima de 30 Hz detectada. Parada imediata recomendada.', 'critico', 'fa-solid fa-skull-crossbones');
+                    }
+                    const progress = (tickCount - 24) / 11;
+                    vibracaoAtual = 28 + progress * 8 + (Math.random() - 0.5) * 1.5;
+                    vibracaoAtual = Math.max(27, Math.min(36, vibracaoAtual));
+                    setProgress(2, 100);
+
+                    if (tickCount === 30) {
+                        addLog('Sistema identifica falha iminente na maquina', 'critico');
+                    }
+
+                } else if (tickCount === 35) {
+                    // Fase 4: Alerta de manutenção
+                    setStep(3);
+                    setProgress(3, 100);
+                    addLog('ALERTA AUTOMATICO enviado para equipe de manutencao', 'critico');
+                    addLog('Destinos: painel da fabrica, app tecnico, e-mail, ERP', 'info');
+                    showToast('Manutencao Agendada', 'Alerta enviado para equipe tecnica com sucesso', 'normal');
+                    addAlertCard('Manutencao Agendada', 'Alerta enviado para: Painel, App, E-mail, ERP', 'resolvido', 'fa-solid fa-wrench');
+                    vibracaoAtual = 35 + (Math.random() - 0.5) * 2;
+
+                } else if (tickCount === 40) {
+                    // Fase 5: Comparação de custos
+                    setStep(4);
+                    setProgress(4, 100);
+                    addLog('Gerando comparativo de custos...', 'info');
+                    mostrarCustos();
+
+                } else if (tickCount === 48) {
+                    // Finalizar
+                    addLog('Simulacao concluida com sucesso', 'normal');
+                    showToast('Simulacao Concluida', 'Todas as etapas executadas com sucesso', 'normal');
+                    clearInterval(simulacaoInterval);
+                    simulacaoAtiva = false;
+                    document.getElementById('btnIniciar').disabled = false;
+                    return;
+                }
+
+                // Mantém vibração no último valor após pico
+                if (tickCount > 34) {
+                    vibracaoAtual = 35 + (Math.random() - 0.5) * 2;
+                }
+
+                // Calcular dados derivados
+                temperaturaAtual = 45 + (vibracaoAtual - 10) * 1.2 + (Math.random() - 0.5) * 3;
+                rpmAtual = Math.round(1800 - (vibracaoAtual - 12) * 15 + (Math.random() - 0.5) * 50);
+                rpmAtual = Math.max(800, rpmAtual);
+
+                // Atualizar interface
+                updateGauge(vibracaoAtual);
+                updateVibBars(vibracaoAtual);
+                updateVibBadge(vibracaoAtual);
+                updateMachineShake(vibracaoAtual);
+                updateStatusBadge(getStatus(vibracaoAtual));
+                updateChart(vibracaoAtual);
+
+                document.getElementById('vibValue').textContent = vibracaoAtual.toFixed(1) + ' Hz';
+                document.getElementById('tempValue').textContent = temperaturaAtual.toFixed(1) + ' °C';
+                document.getElementById('rpmValue').textContent = rpmAtual + ' RPM';
+                document.getElementById('timeValue').textContent = getTimestamp();
+
+                // Cor da temperatura
+                const tempEl = document.getElementById('tempValue');
+                if (temperaturaAtual > 65) tempEl.style.color = '#EF4444';
+                else if (temperaturaAtual > 55) tempEl.style.color = '#FBBF24';
+                else tempEl.style.color = '#E8EDF3';
+
+                // Cor do RPM
+                const rpmEl = document.getElementById('rpmValue');
+                if (rpmAtual < 1200) rpmEl.style.color = '#EF4444';
+                else if (rpmAtual < 1500) rpmEl.style.color = '#FBBF24';
+                else rpmEl.style.color = '#E8EDF3';
+
+            }, Math.round(800 / velocidadeSimulacao));
+        }
+
+        // ==========================================
+        // Mostrar comparação de custos
+        // ==========================================
+        function mostrarCustos() {
+            const section = document.getElementById('costSection');
+            section.style.opacity = '1';
+            section.style.transform = 'translateY(0)';
+
+            // Animação dos números
+            setTimeout(() => {
+                animateNumber('costBad', 0, 25000, 2000, 'R$ ');
+                document.getElementById('costBarBad').style.width = '100%';
+            }, 300);
+
+            setTimeout(() => {
+                animateNumber('costGood', 0, 3000, 1500, 'R$ ');
+                document.getElementById('costBarGood').style.width = '12%';
+            }, 800);
+
+            setTimeout(() => {
+                animateNumber('savingsValue', 0, 22000, 2000, 'R$ ');
+            }, 1300);
+
+            // Mostrar conclusão
+            setTimeout(() => {
+                const conc = document.getElementById('conclusionSection');
+                conc.style.opacity = '1';
+                conc.style.transform = 'translateY(0)';
+            }, 2500);
+        }
+
+        function animateNumber(elementId, start, end, duration, prefix) {
+            const el = document.getElementById(elementId);
+            const startTime = performance.now();
+
+            function update(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                // Easing
+                const eased = 1 - Math.pow(1 - progress, 3);
+                const current = Math.round(start + (end - start) * eased);
+                el.textContent = prefix + current.toLocaleString('pt-BR');
+                if (progress < 1) requestAnimationFrame(update);
+            }
+            requestAnimationFrame(update);
+        }
+
+        // ==========================================
+        // Reset
+        // ==========================================
+        function resetarSimulacao() {
+            if (simulacaoInterval) clearInterval(simulacaoInterval);
+            simulacaoAtiva = false;
+            tickCount = 0;
+            vibracaoAtual = 0;
+            temperaturaAtual = 0;
+            rpmAtual = 0;
+            passoAtual = 0;
+
+            document.getElementById('btnIniciar').disabled = false;
+            document.getElementById('btnReset').disabled = true;
+
+            // Resetar visual
+            updateGauge(0);
+            updateVibBars(0);
+            document.getElementById('vibValue').textContent = '-- Hz';
+            document.getElementById('tempValue').textContent = '-- °C';
+            document.getElementById('tempValue').style.color = '#E8EDF3';
+            document.getElementById('rpmValue').textContent = '--';
+            document.getElementById('rpmValue').style.color = '#E8EDF3';
+            document.getElementById('timeValue').textContent = '--:--:--';
+            document.getElementById('vibBadge').textContent = 'OFF';
+            document.getElementById('vibBadge').style.background = 'rgba(255,255,255,0.05)';
+            document.getElementById('vibBadge').style.color = 'rgba(255,255,255,0.3)';
+            document.getElementById('machineCard').classList.remove('shaking', 'shaking-hard');
+
+            updateStatusBadge('normal');
+            document.getElementById('statusText').textContent = 'OFFLINE';
+            document.getElementById('statusDot').className = 'pulse-dot normal';
+            document.getElementById('statusText').className = 'text-xs font-semibold text-white/60';
+
+            // Resetar steps
+            for (let i = 1; i <= 4; i++) {
+                const el = document.getElementById('step' + i);
+                el.classList.remove('active', 'completed');
+                document.getElementById('progress' + i).style.width = '0%';
+            }
+            document.getElementById('step1').classList.add('active');
+
+            // Resetar log
+            document.getElementById('logContainer').innerHTML = '<div class="log-entry log-info">[SISTEMA] Aguardando inicio da simulacao...</div>';
+
+            // Resetar alertas
+            document.getElementById('alertsContainer').innerHTML = '<div class="text-xs text-white/20 text-center py-6">Nenhum alerta ativo</div>';
+
+            // Resetar gráfico
+            chartLabels.length = 0;
+            chartData.length = 0;
+            vibChart.data.datasets[0].borderColor = '#FF69A0';
+            vibChart.update();
+
+            // Resetar custos
+            document.getElementById('costSection').style.opacity = '0';
+            document.getElementById('costSection').style.transform = 'translateY(20px)';
+            document.getElementById('conclusionSection').style.opacity = '0';
+            document.getElementById('conclusionSection').style.transform = 'translateY(20px)';
+            document.getElementById('costBad').textContent = 'R$ 0';
+            document.getElementById('costGood').textContent = 'R$ 0';
+            document.getElementById('savingsValue').textContent = 'R$ 0';
+            document.getElementById('costBarBad').style.width = '0%';
+            document.getElementById('costBarGood').style.width = '0%';
+
+            addLog('Simulacao resetada', 'info');
+        }
+
+        // ==========================================
+        // Partículas decorativas flutuantes
+        // ==========================================
+        function createParticles() {
+            const body = document.body;
+            for (let i = 0; i < 15; i++) {
+                const p = document.createElement('div');
+                p.className = 'floating-particle';
+                const size = 2 + Math.random() * 4;
+                const isRosa = Math.random() > 0.5;
+                p.style.cssText = `
+                    width: ${size}px; height: ${size}px;
+                    left: ${Math.random() * 100}%;
+                    top: ${20 + Math.random() * 60}%;
+                    background: ${isRosa ? 'rgba(255,182,193,0.3)' : 'rgba(167,216,240,0.3)'};
+                    animation-duration: ${4 + Math.random() * 6}s;
+                    animation-delay: ${Math.random() * 5}s;
+                `;
+                body.appendChild(p);
+            }
+        }
+
+        // ==========================================
+        // Inicialização
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            initChart();
+            createParticles();
+        });
+    </script>
+</body>
+</html>
